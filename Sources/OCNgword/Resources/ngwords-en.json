@@ -1,0 +1,80 @@
+{
+  "locale": "en",
+  "version": 1,
+  "groups": [
+    {
+      "category": "profanity",
+      "severity": 1,
+      "words": [
+        "fuck", "fucker", "fucking", "fuckin", "motherfucker", "mofo", "fuckface", "fuckwit", "clusterfuck",
+        "shit", "bullshit", "shithead", "shitty", "dipshit", "batshit", "horseshit",
+        "ass", "asshole", "arse", "arsehole", "jackass", "dumbass", "smartass",
+        "bastard", "damn", "goddamn", "goddammit", "bloody", "bugger", "bollocks",
+        "wanker", "prick", "dick", "dickhead", "cock", "cocksucker", "piss", "pissed", "pissoff",
+        "twat", "douche", "douchebag", "wtf", "stfu", "gtfo", "fml", "sonofabitch", "bitch", "biatch"
+      ]
+    },
+    {
+      "category": "insult",
+      "severity": 0,
+      "words": [
+        "idiot", "stupid", "dumb", "moron", "moronic", "imbecile", "cretin", "loser", "ugly",
+        "fatass", "fatso", "scum", "scumbag", "freak", "creep", "creepy", "lame", "pathetic",
+        "worthless", "noob", "sucker", "clown", "buffoon", "nutjob", "weirdo", "simpleton",
+        "airhead", "birdbrain", "knucklehead", "meathead", "dimwit", "halfwit", "nitwit"
+      ]
+    },
+    {
+      "category": "discrimination",
+      "severity": 2,
+      "words": [
+        "nigger", "nigga", "nigra", "negro", "coon", "sambo", "spook", "jigaboo",
+        "chink", "gook", "jap", "nip", "slant", "ching", "chong",
+        "spic", "wetback", "beaner", "greaser",
+        "kike", "hymie", "yid", "shylock",
+        "wop", "dago", "guido",
+        "paki", "raghead", "towelhead", "sandnigger", "camel jockey",
+        "gyp", "gypo", "cracker", "honky", "redneck",
+        "faggot", "faggy", "fag", "dyke", "tranny", "shemale", "queer",
+        "retard", "retarded", "spastic", "spaz", "mongoloid", "cripple", "midget",
+        "injun", "redskin", "savage"
+      ]
+    },
+    {
+      "category": "sexual",
+      "severity": 2,
+      "words": [
+        "cunt", "pussy", "vagina", "penis", "dick pic", "dildo", "cock", "boner", "clit", "clitoris",
+        "cum", "cumming", "jizz", "orgasm", "blowjob", "handjob", "rimjob", "deepthroat", "gangbang",
+        "boobs", "tits", "titties", "titty", "nipple", "anal", "buttfuck", "buttplug",
+        "masturbate", "masturbation", "jerkoff", "fap", "whore", "slut", "hooker", "prostitute",
+        "porn", "porno", "pornography", "hentai", "bdsm", "milf", "gilf", "fuckboy", "fuckgirl",
+        "creampie", "bukkake", "cameltoe", "cumshot", "xxx", "nsfw"
+      ]
+    },
+    {
+      "category": "sexual",
+      "severity": 1,
+      "words": [
+        "sex", "sexy", "nude", "nudes", "naked", "horny", "kinky", "erotic", "sperm", "boob", "butt"
+      ]
+    },
+    {
+      "category": "violence",
+      "severity": 2,
+      "words": [
+        "kill", "killyourself", "kys", "murder", "suicide", "rape", "rapist", "molest", "molester",
+        "genocide", "lynch", "massacre", "nazi", "hitler", "terrorist", "terrorism", "isis",
+        "shooter", "diebitch", "slay"
+      ]
+    },
+    {
+      "category": "illegal",
+      "severity": 1,
+      "words": [
+        "cocaine", "heroin", "meth", "methamphetamine", "weed", "marijuana", "cannabis", "crack",
+        "ecstasy", "mdma", "lsd", "ketamine", "fentanyl", "opioid", "narcotics", "dealer", "smuggle"
+      ]
+    }
+  ]
+}
