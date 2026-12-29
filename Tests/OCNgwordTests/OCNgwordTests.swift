@@ -32,6 +32,21 @@ final class OCNgwordTests: XCTestCase {
         XCTAssertTrue(filter.isAcceptable("ふつうのなまえ"))
     }
 
+    func testDetectsFrenchProfanity() {
+        let filter = NgwordFilter(locales: [.french])
+        XCTAssertTrue(filter.contains("quelle merde"))
+        XCTAssertTrue(filter.contains("fils de pute"))
+        XCTAssertTrue(filter.contains("encule")) // accents are ignored
+    }
+
+    func testFrenchDoesNotFlagCommonWords() {
+        let filter = NgwordFilter(locales: [.french])
+        for word in ["Peter", "Monique", "député", "culture", "contact", "computer", "communiquer", "pedestrian",
+                     "une grosse pizza", "une grenouille", "heroine"] {
+            XCTAssertTrue(filter.isAcceptable(word), word)
+        }
+    }
+
     // MARK: - Normalization
 
     func testFullWidthNormalization() {
@@ -150,7 +165,9 @@ final class OCNgwordTests: XCTestCase {
         XCTAssertEqual(NgwordLocale.resolve(languageCode: "zh-Hant-TW"), .traditionalChinese)
         XCTAssertEqual(NgwordLocale.resolve(languageCode: "zh-CN"), .simplifiedChinese)
         XCTAssertEqual(NgwordLocale.resolve(languageCode: "ko"), .korean)
-        XCTAssertNil(NgwordLocale.resolve(languageCode: "fr"))
+        XCTAssertEqual(NgwordLocale.resolve(languageCode: "fr-FR"), .french)
+        XCTAssertEqual(NgwordLocale.resolve(languageCode: "fr_CA"), .french)
+        XCTAssertNil(NgwordLocale.resolve(languageCode: "de"))
     }
 
     // MARK: - Empty / clean input

@@ -1,0 +1,60 @@
+{
+  "locale": "fr",
+  "version": 1,
+  "groups": [
+    {
+      "category": "profanity",
+      "severity": 1,
+      "words": [
+        "merde", "merdeux", "merdeuse", "merdique", "emmerder", "emmerdeur", "emmerdeuse", "emmerdant",
+        "putain", "bordel", "foutre", "va te faire foutre", "chiasse", "chiottes", "fait chier", "va chier",
+        "enfoiré", "enfoirée", "nique ta mère", "nique ta race", "ta gueule", "ferme ta gueule"
+      ]
+    },
+    {
+      "category": "insult",
+      "severity": 1,
+      "words": [
+        "connard", "connasse", "salaud", "salope", "salopard", "saloperie", "fils de pute", "fille de pute",
+        "sale pute", "enculé", "enculeur", "trou du cul", "trouduc", "pétasse", "pouffiasse",
+        "grognasse", "grogniasse", "branleur", "branleuse", "sac à merde"
+      ]
+    },
+    {
+      "category": "insult",
+      "severity": 0,
+      "words": ["abruti", "crétin", "débile", "imbécile", "connerie"]
+    },
+    {
+      "category": "sexual",
+      "severity": 2,
+      "words": [
+        "branlette", "branlage", "brackmard", "clitoris", "couilles", "cramouille",
+        "turlute", "zigounette", "tringler", "troncher", "sac à foutre", "bigornette",
+        "brouter le cresson", "palucher", "pornographique", "sucer ma bite", "suce ma bite", "grosse bite"
+      ]
+    },
+    {
+      "category": "discrimination",
+      "severity": 2,
+      "words": [
+        "sale nègre", "négresse", "bougnoule", "youpin", "youpine", "chinetoque", "bamboula",
+        "bicot", "sale arabe", "sale juif", "sale pédé", "tarlouze",
+        "gouine", "tapette", "grande folle"
+      ]
+    },
+    {
+      "category": "violence",
+      "severity": 2,
+      "words": [
+        "je vais te tuer", "va crever", "suicide toi", "violeur", "violer",
+        "pédophile", "égorger", "terroriste"
+      ]
+    },
+    {
+      "category": "illegal",
+      "severity": 1,
+      "words": ["cocaïne", "cannabis", "beuh", "dealer", "drogue", "méthamphétamine"]
+    }
+  ]
+}

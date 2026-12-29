@@ -1,148 +1,194 @@
 # OCNgword
 
-A reusable **NG-word (banned nickname / profanity) filter** packaged as a
-Swift Package (SPM), extracted so that **Hyakumath**, **ChinitsuKing** and
-**EarthQuiz** — which each shipped their own, slightly different nickname
-filters — can share one implementation and one curated word list.
+多言語対応の **NGワード（禁止ニックネーム・不適切表現）フィルタ** です。Swift Package Manager で導入できます。
 
-- ✅ One configurable engine that reproduces every detection style the apps used
-  (exact match / substring match / with-or-without normalization).
-- ✅ Curated, categorized, severity-tagged dictionaries for **Japanese, English,
-  Simplified & Traditional Chinese, and Korean**.
-- ✅ Robust normalization (full/half-width, hiragana↔katakana, diacritics,
-  separator-stripping, optional leetspeak & repeat-collapsing) to defeat evasion.
-- ✅ Allowlist support to avoid false positives (the “Scunthorpe problem”).
-- ✅ Thread-safe, dependency-free, `Sendable`.
+- [特徴](#特徴)
+- [対応言語](#対応言語)
+- [動作要件](#動作要件)
+- [インストール](#インストール)
+- [使い方](#使い方)
+- [設定](#設定)
+- [誤検出への対処](#誤検出への対処)
+- [辞書](#辞書)
+- [制限事項](#制限事項)
+- [クレジット](#クレジット)
 
-## Installation
+## 特徴
+
+- 完全一致・単語一致・部分一致の3つの判定方式
+- 全角/半角、ひらがな/カタカナ、大文字/小文字、アクセント記号の表記ゆれを吸収
+- `f.u.c.k` のような区切り文字による回避に対応（leetspeak と文字の連打はオプション）
+- カテゴリと深刻度による絞り込み
+- 許可リストと独自NGワードの追加
+- 伏せ字化
+- 外部依存なし、`Sendable`
+
+## 対応言語
+
+| 言語 | `NgwordLocale` | コード | 登録語数 |
+|---|---|---|---|
+| 日本語 | `.japanese` | `ja` | 253 |
+| 英語 | `.english` | `en` | 233 |
+| 簡体字中国語 | `.simplifiedChinese` | `zh-Hans` | 154 |
+| 繁体字中国語 | `.traditionalChinese` | `zh-Hant` | 148 |
+| 韓国語 | `.korean` | `ko` | 154 |
+| フランス語 | `.french` | `fr` | 94 |
+
+登録語数は辞書ファイル内の件数です。正規化すると同じになる語は、読み込み時に1件にまとめられます。
+
+## 動作要件
+
+- Swift 5.9 以降
+- iOS 13 / macOS 10.15 / tvOS 13 / watchOS 6 以降
+
+## インストール
+
+`Package.swift` に追加します。
 
 ```swift
-// Package.swift
 dependencies: [
-    .package(url: "https://github.com/osyou84/OCNgword.git", from: "1.0.0")
+    .package(url: "https://github.com/osyou84/OCNgword.git", from: "0.0.1")
+],
+targets: [
+    .target(name: "YourApp", dependencies: ["OCNgword"])
 ]
 ```
 
+フランス語辞書は `0.0.1` より後のリリースから利用できます。
+
+Xcode の場合は **File > Add Package Dependencies…** に上記のURLを入力してください。
+
+## 使い方
+
+### 基本
+
 ```swift
 import OCNgword
-```
 
-## Quick start
-
-```swift
-// Load the languages your app supports. Defaults to all bundled languages.
+// 使う言語だけを指定する（省略すると全言語）
 let filter = NgwordFilter(locales: [.japanese, .english])
 
-filter.isAcceptable("ふつうのなまえ")   // true  → allow the nickname
-filter.isAcceptable("ばか")            // false → reject
+filter.isAcceptable("ふつうのなまえ")   // true
+filter.isAcceptable("ばか")            // false
 filter.contains("what the fuck")      // true
-
-// Detailed result
-let result = filter.validate("you idiot")
-result.isValid            // false
-result.matches            // [NgwordMatch(word: "idiot", category: .insult, ...)]
-result.highestSeverity    // .low
-
-// Redact for display
-filter.sanitized("you idiot")   // "you *****"
 ```
 
-### Match the device language automatically
+### 検出内容を調べる
+
+```swift
+let result = filter.validate("you idiot")
+
+result.isValid            // false
+result.matches            // 一致した語・カテゴリ・深刻度・言語
+result.highestSeverity    // .low
+```
+
+最初の1件だけが必要な場合は `firstMatch(in:)` を使います。
+
+### 伏せ字にする
+
+```swift
+filter.sanitized("you idiot")               // "you *****"
+filter.sanitized("you idiot", mask: "●")    // "you ●●●●●"
+```
+
+### 端末の言語に合わせる
 
 ```swift
 let filter = NgwordFilter(locales: NgwordLocale.preferred())
 ```
 
-## Replacing the three apps' existing filters
+端末の優先言語のうち対応しているものを使います。1つもなければ英語になります。
 
-Each app previously hard-coded its own list and detection rule. Map them onto a
-preset:
-
-| App style | Preset | Behaviour |
-|-----------|--------|-----------|
-| “reject the nickname only if it *equals* a banned word” | `.exactMatch` | `normalized(input) == word` |
-| “reject if a banned word appears anywhere” (most common) | `.default` | substring match + normalization |
-| “only block the really bad stuff” | `.lenient` | whole-word, `minimumSeverity: .medium` |
-| “aggressively defeat l33t / spacing evasion” | `.strict` | `.default` + leetspeak + repeat-collapse |
-
-```swift
-NgwordFilter(locales: [.japanese], options: .exactMatch)   // old Hyakumath-style
-NgwordFilter(locales: [.japanese], options: .default)      // old substring-style
-NgwordFilter(locales: [.english, .japanese], options: .strict)
-```
-
-## Configuration
-
-Every normalization step the apps disagreed on is an explicit flag on
-`NgwordOptions`, so you can reproduce any prior behaviour exactly:
-
-```swift
-var options = NgwordOptions.default
-options.matchingMode      = .contains   // .exact | .wholeWord | .contains
-options.caseInsensitive   = true
-options.normalizeWidth    = true        // ＦＵＣＫ == FUCK, ｶｽ == カス
-options.foldKanaType      = true        // ころす == コロス
-options.ignoreDiacritics  = true        // shít == shit
-options.ignoreSeparators  = true        // "f.u.c.k" / "f u c k" caught
-options.normalizeLeetspeak = false      // sh1t == shit  (opt-in)
-options.collapseRepeats   = false       // fuuuck == fuck (opt-in)
-options.minimumSeverity   = .low        // .low | .medium | .high
-options.categories        = nil         // nil = all; or e.g. [.discrimination]
-
-let filter = NgwordFilter(locales: [.japanese, .english], options: options)
-```
-
-### Avoiding false positives
-
-```swift
-// "cunt" is a substring of "Scunthorpe"; allowlist the legitimate word.
-let filter = NgwordFilter(locales: [.english], allowlist: ["Scunthorpe"])
-filter.contains("Scunthorpe")   // false
-```
-
-### Adding app-specific banned words
+### 独自のNGワードを追加する
 
 ```swift
 let filter = NgwordFilter(
     locales: [.japanese],
-    additionalWords: ["競合ブランド名", "spoileranswer"]
+    additionalWords: ["禁止したい語"]
 )
 ```
 
-## Dictionaries
+追加した語の深刻度は `.high`、カテゴリは `.insult` です。
 
-Word lists live in `Sources/OCNgword/Resources/ngwords-<locale>.json` and are
-grouped by category and severity so they are easy to audit and extend:
+## 設定
+
+### プリセット
+
+| プリセット | 内容 |
+|---|---|
+| `.default` | 部分一致＋表記ゆれの正規化 |
+| `.strict` | `.default` ＋ leetspeak 変換＋連続文字の圧縮 |
+| `.lenient` | 単語一致。深刻度 `.medium` 以上のみ |
+| `.exactMatch` | 入力全体がNGワードと一致した場合のみ |
+
+```swift
+let filter = NgwordFilter(locales: [.japanese], options: .exactMatch)
+```
+
+### 個別のオプション
+
+```swift
+var options = NgwordOptions.default
+options.matchingMode       = .contains   // .exact / .wholeWord / .contains
+options.caseInsensitive    = true        // Fuck == fuck
+options.normalizeWidth     = true        // ＦＵＣＫ == FUCK、ｶｽ == カス
+options.foldKanaType       = true        // ころす == コロス
+options.ignoreDiacritics   = true        // shít == shit
+options.ignoreSeparators   = true        // f.u.c.k == fuck
+options.normalizeLeetspeak = false       // sh1t == shit
+options.collapseRepeats    = false       // fuuuck == fuck
+options.minimumSeverity    = .low        // .low / .medium / .high
+options.categories         = nil         // nil は全カテゴリ
+```
+
+## 誤検出への対処
+
+部分一致では、無害な語の一部がNGワードに一致することがあります。その語を `allowlist` に指定してください。
+
+```swift
+let filter = NgwordFilter(locales: [.english], allowlist: ["Scunthorpe"])
+filter.contains("Scunthorpe")   // false
+```
+
+## 辞書
+
+辞書は `Sources/OCNgword/Resources/ngwords-<コード>.json` にあります。
 
 ```json
 {
   "locale": "en",
   "version": 1,
   "groups": [
-    { "category": "profanity",      "severity": 1, "words": ["fuck", "shit"] },
-    { "category": "discrimination", "severity": 2, "words": ["..."] }
+    { "category": "profanity", "severity": 1, "words": ["..."] }
   ]
 }
 ```
 
-- **Categories:** `profanity`, `insult`, `sexual`, `discrimination`,
-  `violence`, `illegal`.
-- **Severity:** `0` low, `1` medium, `2` high.
+| カテゴリ | 内容 |
+|---|---|
+| `profanity` | 下品な言葉 |
+| `insult` | 侮辱 |
+| `sexual` | 性的表現 |
+| `discrimination` | 差別表現 |
+| `violence` | 暴力・脅迫・自傷 |
+| `illegal` | 違法行為・薬物 |
 
-To add words, edit the relevant JSON file (no code change needed). To add a new
-language, add a `ngwords-xx.json` file and a case to `NgwordLocale`.
+深刻度は `0`（low）、`1`（medium）、`2`（high）です。
 
-## Notes on this port
+語の追加はJSONの編集だけで済みます。言語を追加する場合は、JSONを置いたうえで `NgwordLocale` に `case` と `resolve(languageCode:)` の分岐を追加してください。
 
-The original per-app implementations and word lists could not be read directly
-from this session (GitHub access was scoped to the `OCNgword` repository only),
-so the detection modes above were designed to be **supersets** of the common
-approaches (exact / substring, with configurable normalization) and the
-dictionaries were **curated and expanded** to a consistent, necessary-and-
-sufficient baseline across all supported languages. When migrating an app,
-diff its existing list against the bundled one and add any app-specific terms
-via `additionalWords` (or by contributing them back into the JSON files).
+## 制限事項
 
-## License
+- すべての不適切表現は網羅できません。公開の投稿機能では、通報や目視確認と併用してください。
+- `locales` を省略すると全言語で判定するため、他言語の語による誤検出が増えます。必要な言語の指定を推奨します。
+- `.strict` は辞書側の連続文字も圧縮します（例: `ass` → `as`）。無害な語に一致しやすくなります。
+- `.wholeWord` では、空白を含む語句（`fils de pute` など）は一致しません。
+- 区切り文字や leetspeak で回避された語は、`sanitized` で伏せられないことがあります。入力を拒否する用途には `contains` / `validate` を使ってください。
+- フランス語は誤検出を避けるため、`con`・`cul`・`pute`・`bite` などの短い語を単体では登録していません（`contact`・`culture`・`computer` などに一致するためです）。必要な場合は `additionalWords` と `.wholeWord` を組み合わせてください。
+- 空白を無視するため、単語の区切りをまたいで一致することがあります（例: `la mer de` は `merde` に一致）。避けたい場合は `ignoreSeparators = false` にしてください。
+- フランス語の `salope` は `salopette` にも一致します。必要に応じて許可リストに追加してください。
 
-See `LICENSE`.
+## クレジット
+
+フランス語辞書の一部は、[List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words)（© Shutterstock, Inc.、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）をもとにしています。語の取捨選択と追加、カテゴリと深刻度の付与を行っています。

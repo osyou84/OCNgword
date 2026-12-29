@@ -15,6 +15,8 @@ public enum NgwordLocale: String, CaseIterable, Codable, Sendable {
     case traditionalChinese = "zh-Hant"
     /// Korean (한국어).
     case korean = "ko"
+    /// French (Français).
+    case french = "fr"
 
     /// The base name of the bundled JSON resource for this locale.
     var resourceName: String { "ngwords-\(rawValue)" }
@@ -22,13 +24,14 @@ public enum NgwordLocale: String, CaseIterable, Codable, Sendable {
     /// Best-effort mapping from a system/app language code to a bundled locale.
     ///
     /// Accepts values such as `"ja"`, `"ja-JP"`, `"en_US"`, `"zh-Hans-CN"`,
-    /// `"zh"`, `"zh-TW"`, `"ko-KR"`. Returns `nil` when no dictionary matches.
+    /// `"zh"`, `"zh-TW"`, `"ko-KR"`, `"fr-FR"`. Returns `nil` when no dictionary matches.
     public static func resolve(languageCode code: String) -> NgwordLocale? {
         let normalized = code.replacingOccurrences(of: "_", with: "-").lowercased()
 
         if normalized.hasPrefix("ja") { return .japanese }
         if normalized.hasPrefix("en") { return .english }
         if normalized.hasPrefix("ko") { return .korean }
+        if normalized.hasPrefix("fr") { return .french }
 
         if normalized.hasPrefix("zh") {
             // Script or region hints that mean Traditional Chinese.
