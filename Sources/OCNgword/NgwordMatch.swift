@@ -36,7 +36,7 @@ public struct NgwordValidationResult: Sendable, Hashable {
         self.matches = matches
     }
 
-    /// The most severe category found, if any.
+    /// The highest severity among the matches, if any.
     public var highestSeverity: NgwordSeverity? {
         matches.map(\.severity).max()
     }

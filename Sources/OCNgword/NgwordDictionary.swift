@@ -21,7 +21,7 @@ struct RawNgwordEntry: Sendable, Hashable {
     let word: String
     let category: NgwordCategory
     let severity: NgwordSeverity
-    let locale: NgwordLocale
+    let locale: NgwordLocale?
 }
 
 /// Loads and caches the bundled JSON dictionaries.
@@ -31,25 +31,29 @@ enum NgwordDictionary {
     private static var cache: [NgwordLocale: [RawNgwordEntry]] = [:]
 
     /// Returns every entry for `locale`, loading and caching on first use.
-    /// Returns an empty array (rather than crashing) if the resource is missing.
+    /// If the resource is missing or malformed, this asserts in debug builds and
+    /// returns an empty array in release builds. Failures are not cached.
     static func entries(for locale: NgwordLocale) -> [RawNgwordEntry] {
         lock.lock()
         defer { lock.unlock() }
 
         if let cached = cache[locale] { return cached }
 
-        let loaded = load(locale)
+        guard let loaded = load(locale) else {
+            assertionFailure("OCNgword: failed to load \(locale.resourceName).json")
+            return []
+        }
         cache[locale] = loaded
         return loaded
     }
 
-    private static func load(_ locale: NgwordLocale) -> [RawNgwordEntry] {
+    private static func load(_ locale: NgwordLocale) -> [RawNgwordEntry]? {
         guard
             let url = Bundle.module.url(forResource: locale.resourceName, withExtension: "json"),
             let data = try? Data(contentsOf: url),
             let file = try? JSONDecoder().decode(NgwordDictionaryFile.self, from: data)
         else {
-            return []
+            return nil
         }
 
         return file.groups.flatMap { group in

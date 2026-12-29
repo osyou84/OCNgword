@@ -2,12 +2,8 @@ import Foundation
 
 /// A reusable NG-word (banned nickname / profanity) filter.
 ///
-/// `NgwordFilter` unifies the different detection strategies previously baked
-/// into individual apps into one configurable engine backed by curated,
-/// per-language dictionaries.
-///
 /// ```swift
-/// // Japanese + English, substring matching, all normalization on.
+/// // Japanese + English, substring matching.
 /// let filter = NgwordFilter(locales: [.japanese, .english])
 ///
 /// filter.contains("this is fuck")        // true
@@ -18,21 +14,16 @@ import Foundation
 ///
 /// A filter is immutable and thread-safe after construction, so a single
 /// instance can be shared across an app.
-public final class NgwordFilter: @unchecked Sendable {
-
-    /// A dictionary word after normalization, ready for comparison.
-    private struct PreparedEntry {
-        let normalized: String
-        let match: NgwordMatch
-    }
+public final class NgwordFilter: Sendable {
 
     private let options: NgwordOptions
     private let normalizer: TextNormalizer
-    private let entries: [PreparedEntry]
-    /// Allowlisted terms (normalized). Removed from the input before matching
-    /// so legitimate words that merely *contain* a banned substring
-    /// (e.g. "Scunthorpe" containing "cunt") are not flagged.
-    private let allowlist: [String]
+    /// Active words, in registration order.
+    private let entries: [NgwordMatch]
+    /// Banned words, one index per normalization variant. Ids index `entries`.
+    private let banned: [PatternIndex]
+    /// Allowlisted words, one index per normalization variant.
+    private let allowed: [PatternIndex]
 
     // MARK: - Init
 
@@ -44,33 +35,32 @@ public final class NgwordFilter: @unchecked Sendable {
     ///   - options: Matching / normalization configuration. Defaults to
     ///     ``NgwordOptions/default``.
     ///   - additionalWords: Extra words to block, beyond the dictionaries.
-    ///     Treated as ``NgwordCategory/insult`` / ``NgwordSeverity/high``.
-    ///   - allowlist: Words that should never be flagged even if they contain a
-    ///     banned substring.
+    ///     Always ``NgwordCategory/insult`` / ``NgwordSeverity/high``, and not
+    ///     affected by ``NgwordOptions/categories`` or
+    ///     ``NgwordOptions/minimumSeverity``.
+    ///   - allowlist: Words that should not be flagged. A banned word is ignored
+    ///     only where it lies entirely inside an occurrence of one of these.
+    ///     In ``NgwordMatchingMode/exact`` and ``NgwordMatchingMode/wholeWord``
+    ///     the whole input or token must be the allowlisted word.
     public convenience init(
         locales: [NgwordLocale] = NgwordLocale.allCases,
         options: NgwordOptions = .default,
         additionalWords: [String] = [],
         allowlist: [String] = []
     ) {
-        // `locale` here is a placeholder; the designated initializer replaces it
-        // with `nil` for any word present in `customWords`.
-        let custom = additionalWords.map {
-            RawNgwordEntry(word: $0, category: .insult, severity: .high, locale: .english)
-        }
         self.init(
-            rawEntries: locales.flatMap { NgwordDictionary.entries(for: $0) } + custom,
-            customWords: Set(additionalWords),
+            rawEntries: locales.flatMap { NgwordDictionary.entries(for: $0) },
+            additionalWords: additionalWords,
             options: options,
             allowlist: allowlist
         )
     }
 
-    /// Designated initializer working directly on raw entries. Exposed for
-    /// tests and advanced callers that supply their own dictionaries.
+    /// Designated initializer working directly on raw entries, so that tests can
+    /// supply their own dictionaries.
     init(
         rawEntries: [RawNgwordEntry],
-        customWords: Set<String> = [],
+        additionalWords: [String] = [],
         options: NgwordOptions = .default,
         allowlist: [String] = []
     ) {
@@ -78,40 +68,65 @@ public final class NgwordFilter: @unchecked Sendable {
         let normalizer = TextNormalizer(options: options)
         self.normalizer = normalizer
 
-        var prepared: [PreparedEntry] = []
-        prepared.reserveCapacity(rawEntries.count)
-        var seen = Set<String>()
+        /// The normalized forms of `word`, one per variant.
+        func forms(_ word: String) -> [[PatternIndex.Token]] {
+            let units = normalizer.units(Array(word))
+            return normalizer.variants.map { variant in
+                normalizer.runs(units, variant: variant, splittingTokens: false)
+                    .joined()
+                    .map { PatternIndex.Token(scalar: $0.scalar, count: $0.count) }
+            }
+        }
 
+        var entries: [NgwordMatch] = []
+        var entryForms: [[[PatternIndex.Token]]] = []
+        var positions: [[[PatternIndex.Token]]: Int] = [:]
+
+        // Words that normalize identically share one entry: the most severe
+        // one wins (the first on a tie), at the position of the first.
+        func register(_ match: NgwordMatch) {
+            let key = forms(match.word)
+            guard key.contains(where: { !$0.isEmpty }) else { return }
+            if let position = positions[key] {
+                if match.severity > entries[position].severity {
+                    entries[position] = match
+                }
+            } else {
+                positions[key] = entries.count
+                entries.append(match)
+                entryForms.append(key)
+            }
+        }
+
+        for word in additionalWords {
+            register(NgwordMatch(word: word, category: .insult, severity: .high, locale: nil))
+        }
         for raw in rawEntries {
             guard raw.severity >= options.minimumSeverity else { continue }
             if let categories = options.categories, !categories.contains(raw.category) {
                 continue
             }
-            let normalized = normalizer.compact(raw.word)
-            guard !normalized.isEmpty else { continue }
-
-            // De-duplicate identical normalized forms, keeping the first
-            // (dictionaries are ordered highest-priority first per locale list).
-            guard seen.insert(normalized).inserted else { continue }
-
-            let locale = customWords.contains(raw.word) ? nil : raw.locale
-            prepared.append(
-                PreparedEntry(
-                    normalized: normalized,
-                    match: NgwordMatch(
-                        word: raw.word,
-                        category: raw.category,
-                        severity: raw.severity,
-                        locale: locale
-                    )
-                )
-            )
+            register(NgwordMatch(
+                word: raw.word,
+                category: raw.category,
+                severity: raw.severity,
+                locale: raw.locale
+            ))
         }
 
-        self.entries = prepared
-        self.allowlist = allowlist
-            .map { normalizer.compact($0) }
-            .filter { !$0.isEmpty }
+        func index(_ words: [[[PatternIndex.Token]]]) -> [PatternIndex] {
+            normalizer.variants.indices.map { variant in
+                var index = PatternIndex()
+                for (id, forms) in words.enumerated() {
+                    index.insert(forms[variant], id: id)
+                }
+                return index
+            }
+        }
+
+        self.entries = entries
+        self.banned = index(entryForms)
+        self.allowed = index(allowlist.map(forms))
     }
 
     // MARK: - Public API
@@ -121,7 +136,12 @@ public final class NgwordFilter: @unchecked Sendable {
 
     /// `true` when `text` contains at least one banned word.
     public func contains(_ text: String) -> Bool {
-        firstMatch(in: text) != nil
+        var found = false
+        forEachOccurrence(in: Array(text)) { _, _ in
+            found = true
+            return false
+        }
+        return found
     }
 
     /// The inverse of ``contains(_:)`` — convenient for nickname validation.
@@ -129,14 +149,21 @@ public final class NgwordFilter: @unchecked Sendable {
         !contains(text)
     }
 
-    /// The first banned word found, or `nil`.
+    /// The first of ``matches(in:)``, or `nil`. "First" refers to the order the
+    /// words were registered in, not their position in `text`.
     public func firstMatch(in text: String) -> NgwordMatch? {
-        matches(in: text, stopAtFirst: true).first
+        matches(in: text).first
     }
 
-    /// Every distinct banned word found in `text`.
+    /// Every distinct banned word found in `text`, in registration order:
+    /// additional words first, then the dictionaries in `locales` order.
     public func matches(in text: String) -> [NgwordMatch] {
-        matches(in: text, stopAtFirst: false)
+        var ids = Set<Int>()
+        forEachOccurrence(in: Array(text)) { id, _ in
+            ids.insert(id)
+            return true
+        }
+        return ids.sorted().map { entries[$0] }
     }
 
     /// Validates `text`, returning both the boolean result and all matches.
@@ -147,60 +174,91 @@ public final class NgwordFilter: @unchecked Sendable {
 
     /// Returns `text` with every detected banned word replaced by `mask`.
     ///
-    /// Masking operates on the *original* text using case / width / diacritic
-    /// insensitive search, so ordinary spellings are redacted. Words caught
-    /// only via separator-stripping or leetspeak folding may not be masked;
-    /// use ``contains(_:)`` / ``validate(_:)`` to *reject* such input instead.
+    /// Masking covers exactly what detection finds under the same options and
+    /// allowlist. One `mask` is written per original character, including any
+    /// separators or invisible characters inside a match (`f.u.c.k` →
+    /// `*******`).
     public func sanitized(_ text: String, mask: Character = "*") -> String {
-        var result = text
-        for found in matches(in: text) {
-            while let range = result.range(
-                of: found.word,
-                options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive]
-            ) {
-                let length = result.distance(from: range.lowerBound, to: range.upperBound)
-                result.replaceSubrange(range, with: String(repeating: mask, count: length))
+        var characters = Array(text)
+        var masked = [Bool](repeating: false, count: characters.count)
+        forEachOccurrence(in: characters) { _, range in
+            for position in range {
+                masked[position] = true
             }
+            return true
         }
-        return result
+        for position in characters.indices where masked[position] {
+            characters[position] = mask
+        }
+        return String(characters)
     }
 
     // MARK: - Matching
 
-    private func matches(in text: String, stopAtFirst: Bool) -> [NgwordMatch] {
-        guard !entries.isEmpty, !text.isEmpty else { return [] }
+    /// Calls `body` for every banned word occurrence that the allowlist does not
+    /// cover, until it returns `false`.
+    private func forEachOccurrence(
+        in characters: [Character],
+        _ body: (_ id: Int, _ range: Range<Int>) -> Bool
+    ) {
+        guard !entries.isEmpty, !characters.isEmpty else { return }
 
-        var results: [NgwordMatch] = []
-
-        switch options.matchingMode {
-        case .exact:
-            let compact = normalizer.compact(text)
-            guard !allowlist.contains(compact) else { return [] }
-            for entry in entries where entry.normalized == compact {
-                results.append(entry.match)
-                if stopAtFirst { return results }
-            }
-
-        case .contains:
-            var haystack = normalizer.compact(text)
-            // Neutralize allowlisted terms so their inner substrings don't match.
-            for allowed in allowlist {
-                haystack = haystack.replacingOccurrences(of: allowed, with: "\u{0}")
-            }
-            for entry in entries where haystack.contains(entry.normalized) {
-                results.append(entry.match)
-                if stopAtFirst { return results }
-            }
-
-        case .wholeWord:
-            let tokens = Set(normalizer.tokens(text).map { normalizer.compact($0) })
-                .subtracting(allowlist)
-            for entry in entries where tokens.contains(entry.normalized) {
-                results.append(entry.match)
-                if stopAtFirst { return results }
-            }
+        let units = normalizer.units(characters)
+        let anchored = options.matchingMode != .contains
+        let streams = normalizer.variants.map {
+            normalizer.runs(units, variant: $0, splittingTokens: options.matchingMode == .wholeWord)
         }
 
-        return results
+        var allowedRanges: [Range<Int>] = []
+        for (tokens, index) in zip(streams, allowed) {
+            for runs in tokens {
+                index.scan(runs, anchored: anchored) { _, range in
+                    allowedRanges.append(range)
+                    return true
+                }
+            }
+        }
+        let coverage = RangeCoverage(allowedRanges)
+
+        for (tokens, index) in zip(streams, banned) {
+            for runs in tokens {
+                let finished = index.scan(runs, anchored: anchored) { id, range in
+                    coverage.covers(range) || body(id, range)
+                }
+                guard finished else { return }
+            }
+        }
+    }
+}
+
+/// Answers whether a single one of a set of ranges contains a given range.
+private struct RangeCoverage {
+    private let starts: [Int]
+    /// `furthestEnds[i]` is the largest end among the first `i + 1` ranges.
+    private let furthestEnds: [Int]
+
+    init(_ ranges: [Range<Int>]) {
+        let sorted = ranges.sorted { $0.lowerBound < $1.lowerBound }
+        var furthest = 0
+        starts = sorted.map(\.lowerBound)
+        furthestEnds = sorted.map { range in
+            furthest = max(furthest, range.upperBound)
+            return furthest
+        }
+    }
+
+    func covers(_ range: Range<Int>) -> Bool {
+        // Binary search for the number of ranges starting at or before `range`.
+        var low = 0
+        var high = starts.count
+        while low < high {
+            let middle = (low + high) / 2
+            if starts[middle] <= range.lowerBound {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low > 0 && furthestEnds[low - 1] >= range.upperBound
     }
 }

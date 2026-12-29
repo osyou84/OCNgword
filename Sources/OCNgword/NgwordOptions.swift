@@ -20,11 +20,8 @@ public enum NgwordMatchingMode: Sendable {
 
 /// Configuration for a ``NgwordFilter``.
 ///
-/// The three source apps each detected banned words slightly differently
-/// (some exact-matched, some substring-matched, some normalized full/half-width
-/// characters and some did not). Every one of those behaviours is expressed
-/// here as a flag, so all apps can share a single implementation and just pick
-/// the preset — or exact combination — they need.
+/// Pick one of the presets, or set the individual flags. Invisible characters
+/// (zero-width and control characters) are always ignored.
 public struct NgwordOptions: Sendable, Equatable {
 
     /// The comparison strategy. Defaults to ``NgwordMatchingMode/contains``.
@@ -37,24 +34,33 @@ public struct NgwordOptions: Sendable, Equatable {
     /// forms collapse together (`ＦＵＣＫ` == `FUCK`, `ｶｽ` == `カス`). Default `true`.
     public var normalizeWidth: Bool
 
-    /// Fold hiragana and katakana together so `ころす` matches `コロス`.
-    /// Default `true`.
+    /// Fold hiragana and katakana together so `ころす` matches `コロス`, and
+    /// read the prolonged sound mark as the preceding vowel (`ニガー` ==
+    /// `にがあ`). Default `true`.
     public var foldKanaType: Bool
 
     /// Strip diacritics so `shít` matches `shit`. Default `true`.
     public var ignoreDiacritics: Bool
 
     /// Remove whitespace, punctuation and symbols before matching so that
-    /// evasion like `f.u.c.k` or `s h i t` is still caught.
-    /// Only applies to `exact` / `contains` modes. Default `true`.
+    /// evasion like `f.u.c.k` or `s h i t` is still caught. Default `true`.
+    ///
+    /// Dictionary words are normalized this way in every mode, but the input of
+    /// ``NgwordMatchingMode/wholeWord`` is always split at separators.
     public var ignoreSeparators: Bool
 
     /// Map common leetspeak characters to letters (`0→o`, `1→i`, `3→e`,
-    /// `4→a`, `5→s`, `7→t`, `@→a`, `$→s`, `!→i`). Default `false` because it
-    /// can introduce false positives; enable for hostile environments.
+    /// `4→a`, `5→s`, `7→t`, `8→b`, `9→g`, `@→a`, `$→s`, `!→i`, `|→i`, `+→t`,
+    /// `(→c`, `€→e`, `£→l`). Default `false` because it can introduce false
+    /// positives; enable for hostile environments.
+    ///
+    /// Symbols are tried both as separators and as letters, so `f!u!c!k`,
+    /// `sh!t` and `fuck!` are all caught.
     public var normalizeLeetspeak: Bool
 
-    /// Collapse runs of the same character (`fuuuck` → `fuck`). Default `false`.
+    /// Accept a character repeated more often than in the dictionary word
+    /// (`fuuuck` matches `fuck`). Fewer repeats never match, so `as` does not
+    /// match `ass`. Default `false`.
     public var collapseRepeats: Bool
 
     /// Ignore any matched word whose severity is below this value.
@@ -63,6 +69,10 @@ public struct NgwordOptions: Sendable, Equatable {
 
     /// Restrict matching to these categories. `nil` means "all categories".
     public var categories: Set<NgwordCategory>?
+
+    /// Treat Cyrillic and Greek lowercase letters that look like Latin letters
+    /// as those letters (`fuсk` with a Cyrillic `с` == `fuck`). Default `false`.
+    public var foldHomoglyphs: Bool
 
     public init(
         matchingMode: NgwordMatchingMode = .contains,
@@ -74,7 +84,8 @@ public struct NgwordOptions: Sendable, Equatable {
         normalizeLeetspeak: Bool = false,
         collapseRepeats: Bool = false,
         minimumSeverity: NgwordSeverity = .low,
-        categories: Set<NgwordCategory>? = nil
+        categories: Set<NgwordCategory>? = nil,
+        foldHomoglyphs: Bool = false
     ) {
         self.matchingMode = matchingMode
         self.caseInsensitive = caseInsensitive
@@ -86,6 +97,7 @@ public struct NgwordOptions: Sendable, Equatable {
         self.collapseRepeats = collapseRepeats
         self.minimumSeverity = minimumSeverity
         self.categories = categories
+        self.foldHomoglyphs = foldHomoglyphs
     }
 }
 
@@ -95,13 +107,14 @@ public extension NgwordOptions {
     /// separator normalization. Recommended for most nickname filters.
     static var `default`: NgwordOptions { NgwordOptions() }
 
-    /// Maximum recall. Adds leetspeak folding and repeat collapsing on top of
-    /// the defaults to defeat deliberate evasion. May produce more false
-    /// positives, so pair it with an allowlist.
+    /// Maximum recall. Adds leetspeak folding, repeat collapsing and homoglyph
+    /// folding on top of the defaults to defeat deliberate evasion. May produce
+    /// more false positives, so pair it with an allowlist.
     static var strict: NgwordOptions {
         var options = NgwordOptions()
         options.normalizeLeetspeak = true
         options.collapseRepeats = true
+        options.foldHomoglyphs = true
         return options
     }
 
